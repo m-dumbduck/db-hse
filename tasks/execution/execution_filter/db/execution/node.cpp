@@ -51,6 +51,49 @@ class TableScanStream : public IStream<Tuple> {
   std::vector<size_t> columns_;
 };
 
+class ProjectionStream : public IStream<Tuple> {
+ public:
+  ProjectionStream(std::shared_ptr<IStream<Tuple>> child, std::vector<std::shared_ptr<expr::Expression>> expressions)
+      : child_(child), expressions_(std::move(expressions)) {}
+
+  std::optional<Tuple> Next() override {
+    auto input = child_->Next();
+    if (!input) {
+      return std::nullopt;
+    }
+    Tuple result{.values = {}, .is_null = Bitmask(expressions_.size())};
+    for (const auto& expression : expressions_) {
+      auto value = expr::Evaluate(expression, *input);
+      result.values.push_back(*value);
+    }
+    return result;
+  }
+
+ private:
+  std::shared_ptr<IStream<Tuple>> child_;
+  std::vector<std::shared_ptr<expr::Expression>> expressions_;
+};
+
+class FilterStream : public IStream<Tuple> {
+ public:
+  FilterStream(std::shared_ptr<IStream<Tuple>> child, std::shared_ptr<expr::Expression> filter)
+      : child_(child), filter_(filter) {}
+
+  std::optional<Tuple> Next() override {
+    while (auto input = child_->Next()) {
+      auto value = expr::Evaluate(filter_, *input);
+      if (DatumLoadInt64(*value) != 0) {
+        return input;
+      }
+    }
+    return std::nullopt;
+  }
+
+ private:
+  std::shared_ptr<IStream<Tuple>> child_;
+  std::shared_ptr<expr::Expression> filter_;
+};
+
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::InnerJoin> node, const IdToTable& id_to_table) {
   THROW_NOT_IMPLEMENTED;
 }
@@ -66,7 +109,8 @@ std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Aggregat
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Projection> node,
                                                   const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<ProjectionStream>(child, node->expressions);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Sort> node, const IdToTable& id_to_table) {
@@ -74,7 +118,8 @@ std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Sort> no
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Filter> node, const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<FilterStream>(child, node->filter);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::SequentialScan> node,

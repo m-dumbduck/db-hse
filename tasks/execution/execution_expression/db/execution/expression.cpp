@@ -24,7 +24,47 @@ Value Evaluate(const std::shared_ptr<Expression>& expr, const Tuple& tuple) {
       return GetDatum(tuple, var_expr->position);
     }
     case ExpressionType::kBinary: {
-      THROW_NOT_IMPLEMENTED;
+      auto binary = std::static_pointer_cast<Binary>(expr);
+      Value lhs = Evaluate(binary->lhs, tuple);
+      Value rhs = Evaluate(binary->rhs, tuple);
+
+      switch (binary->function) {
+        case BinaryFunction::kAdd:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) + DatumLoadInt64(*rhs));
+
+        case BinaryFunction::kSub:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) - DatumLoadInt64(*rhs));
+
+        case BinaryFunction::kMult:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) * DatumLoadInt64(*rhs));
+
+        case BinaryFunction::kDiv:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) / DatumLoadInt64(*rhs));
+
+        case BinaryFunction::kAnd:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) != 0 && DatumLoadInt64(*rhs) != 0);
+
+        case BinaryFunction::kOr:
+          return DatumStoreInt64(DatumLoadInt64(*lhs) != 0 || DatumLoadInt64(*rhs) != 0);
+
+        case BinaryFunction::kLess:
+          return DatumStoreInt64(*lhs < *rhs);
+
+        case BinaryFunction::kGreater:
+          return DatumStoreInt64(*lhs > *rhs);
+
+        case BinaryFunction::kEqual:
+          return DatumStoreInt64(*lhs == *rhs);
+
+        case BinaryFunction::kNotEqual:
+          return DatumStoreInt64(*lhs != *rhs);
+
+        case BinaryFunction::kLessOrEqual:
+          return DatumStoreInt64(*lhs <= *rhs);
+
+        case BinaryFunction::kGreaterOrEqual:
+          return DatumStoreInt64(*lhs >= *rhs);
+      }
     }
   }
 

@@ -51,6 +51,151 @@ class TableScanStream : public IStream<Tuple> {
   std::vector<size_t> columns_;
 };
 
+class ProjectionStream : public IStream<Tuple> {
+ public:
+  ProjectionStream(std::shared_ptr<IStream<Tuple>> child, std::vector<std::shared_ptr<expr::Expression>> expressions)
+      : child_(child), expressions_(std::move(expressions)) {}
+
+  std::optional<Tuple> Next() override {
+    auto input = child_->Next();
+    if (!input) {
+      return std::nullopt;
+    }
+    Tuple result{.values = {}, .is_null = Bitmask(expressions_.size())};
+    for (const auto& expression : expressions_) {
+      auto value = expr::Evaluate(expression, *input);
+      result.values.push_back(*value);
+    }
+    return result;
+  }
+
+ private:
+  std::shared_ptr<IStream<Tuple>> child_;
+  std::vector<std::shared_ptr<expr::Expression>> expressions_;
+};
+
+class FilterStream : public IStream<Tuple> {
+ public:
+  FilterStream(std::shared_ptr<IStream<Tuple>> child, std::shared_ptr<expr::Expression> filter)
+      : child_(child), filter_(filter) {}
+
+  std::optional<Tuple> Next() override {
+    while (auto input = child_->Next()) {
+      auto value = expr::Evaluate(filter_, *input);
+      if (DatumLoadInt64(*value) != 0) {
+        return input;
+      }
+    }
+    return std::nullopt;
+  }
+
+ private:
+  std::shared_ptr<IStream<Tuple>> child_;
+  std::shared_ptr<expr::Expression> filter_;
+};
+
+class AggregationStream : public IStream<Tuple> {
+ public:
+  AggregationStream(std::shared_ptr<IStream<Tuple>> child, uint32_t group_by_count, std::vector<expr::AggregateFunction> functions)
+      : child_(child), group_by_count_(group_by_count), functions_(functions) {
+    Build();
+  }
+
+  std::optional<Tuple> Next() override {
+    if (position_ == rows_.size()) {
+      return std::nullopt;
+    }
+    return rows_[position_++];
+  }
+
+ private:
+  using States = std::vector<std::unique_ptr<IAggregateState>>;
+
+  States MakeStates() const {
+    States states;
+    for (auto function : functions_) {
+      states.push_back(CreateAggregateState(function));
+    }
+    return states;
+  }
+
+  void Build() {
+    std::map<std::vector<Datum>, States> groups;
+
+    while (auto input = child_->Next()) {
+      std::vector<Datum> key;
+      for (uint32_t i = 0; i < group_by_count_; i++) {
+        key.push_back(GetDatum(*input, i));
+      }
+
+      auto it = groups.find(key);
+      if (it == groups.end()) {
+        groups[key] = MakeStates();
+        it = groups.find(key);
+      }
+
+      auto& states = it->second;
+      for (uint64_t i = 0; i < states.size(); i++) {
+        states[i]->Update(GetDatum(*input, group_by_count_ + i));
+      }
+    }
+
+    for (const auto& [key, states] : groups) {
+      Tuple result{.values = key, .is_null = Bitmask(group_by_count_ + functions_.size())};
+
+      for (uint64_t i = 0; i < states.size(); i++) {
+        auto value = states[i]->GetResult();
+        if (value) {
+          result.values.push_back(*value);
+        } else {
+          result.is_null.Set(group_by_count_ + i, true);
+        }
+      }
+
+      rows_.push_back(result);
+    }
+  }
+
+  std::shared_ptr<IStream<Tuple>> child_;
+  uint32_t group_by_count_;
+  std::vector<expr::AggregateFunction> functions_;
+  std::vector<Tuple> rows_;
+  size_t position_ = 0;
+};
+
+class SortStream : public IStream<Tuple> {
+ public:
+  SortStream(std::shared_ptr<IStream<Tuple>> child, std::vector<uint32_t> sort_keys, std::vector<bool> ascending) : rows_(Drain(child)) {
+    std::sort(rows_.begin(), rows_.end(),
+        [&](const auto& lhs, const auto& rhs) {
+          for (uint64_t i = 0; i < sort_keys.size(); i++) {
+            const auto& a = GetDatum(lhs, sort_keys[i]);
+            const auto& b = GetDatum(rhs, sort_keys[i]);
+            if (a != b) {
+              if (ascending[i]) {
+                return a < b;
+              } else {
+                return a > b;
+              }
+            }
+          }
+          return false;
+        }
+    );
+  }
+
+  std::optional<Tuple> Next() override {
+    if (position_ == rows_.size()) {
+      return std::nullopt;
+    }
+    return rows_[position_++];
+  }
+
+ private:
+  std::vector<Tuple> rows_;
+  size_t position_ = 0;
+};
+
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::InnerJoin> node, const IdToTable& id_to_table) {
   THROW_NOT_IMPLEMENTED;
 }
@@ -61,20 +206,24 @@ std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::CrossJoi
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Aggregation> node,
                                                   const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<AggregationStream>(child, node->group_by_field_count, node->aggregate_functions);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Projection> node,
                                                   const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<ProjectionStream>(child, node->expressions);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Sort> node, const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<SortStream>(child, node->sort_key_positions, node->is_ascending);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::Filter> node, const IdToTable& id_to_table) {
-  THROW_NOT_IMPLEMENTED;
+  auto child = CreateStream(node->child, id_to_table);
+  return std::make_shared<FilterStream>(child, node->filter);
 }
 
 std::shared_ptr<IStream<Tuple>> CreateTypedStream(std::shared_ptr<plan::SequentialScan> node,
