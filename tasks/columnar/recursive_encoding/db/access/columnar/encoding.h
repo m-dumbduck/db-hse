@@ -1,10 +1,23 @@
 #pragma once
 
 #include <tuple>
+#include <limits>
 
 #include "db/access/columnar/column.h"
 
 namespace db {
+
+constexpr uint64_t kBadEncoding = std::numeric_limits<uint64_t>::max();
+
+uint64_t EstimateRunLength(const I64Column&);
+
+uint64_t EstimateDictionary(const I64Column&);
+
+uint64_t EstimateFrameOfReference(const I64Column&);
+
+uint64_t EstimateDelta(const I64Column&);
+
+uint64_t EstimateBitPacking(const I64Column&);
 
 // Run-length encoding: compress consecutive repeated values.
 // Returns (values, counters) where values[i] appears counters[i] times.
