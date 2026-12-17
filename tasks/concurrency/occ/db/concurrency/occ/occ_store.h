@@ -64,7 +64,27 @@ class OccStore {
   size_t CollectGarbage();
 
  private:
+  struct Transaction {
+    Timestamp start_ts;
+    std::set<Key> read_set;
+    std::map<Key, std::optional<Value>> write_set;
+  };
+
+  struct CommitRecord {
+    Timestamp commit_ts;
+    TransactionId transaction_id;
+    std::set<Key> keys;
+  };
+
+  std::optional<Conflict> FindConflict(TransactionId, const Transaction&) const;
+
   ValidationMode mode_;
+  std::map<Key, Value> committed_;
+  std::map<TransactionId, Transaction> active_;
+  std::deque<CommitRecord> history_;
+  Timestamp clock_ = 0;
+  TransactionId next_id_ = 0;
+
 };
 
 }  // namespace db::concurrency::occ

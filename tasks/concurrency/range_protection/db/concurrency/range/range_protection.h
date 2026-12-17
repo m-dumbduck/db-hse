@@ -36,6 +36,7 @@ class RangeProtection {
   size_t Size() const;
 
  private:
+  std::unique_ptr<IntervalTreap> tree_;
 };
 
 }  // namespace db::concurrency

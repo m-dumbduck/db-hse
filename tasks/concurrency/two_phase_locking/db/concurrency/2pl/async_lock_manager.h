@@ -40,6 +40,11 @@ class AsyncLockManager {
 
  private:
   coro::Scheduler& scheduler_;
+  LockManager lock_manager_;
+  uint64_t transaction_counter_ = 0;
+  Statistics statistics_;
+  uint64_t active_transactions_ = 0;
+  std::unordered_map<TransactionId, coro::Event> waiting_;
 };
 
 }  // namespace db::concurrency::two_pl

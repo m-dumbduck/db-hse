@@ -27,7 +27,12 @@ class RWLock {
   Holders CurrentHolders() const;
   Waiters CurrentWaiters() const;
 
+  void CancelWaiter(TransactionId);
+
  private:
+  std::deque<std::pair<TransactionId, Type>> holders_;
+  std::deque<std::pair<TransactionId, Type>> waiters_;
+  bool exclusive_on = false;
 };
 
 std::shared_ptr<RWLock> MakeRWLock();

@@ -4,6 +4,7 @@
 #include <map>
 #include <optional>
 #include <vector>
+#include <set>
 
 namespace db::concurrency {
 
@@ -51,7 +52,18 @@ class TransactionalStore {
     TransactionState state;
     TransactionId tx_id;
     std::map<Key, std::optional<Value>> writes;
+    bool ok = true;
+    std::set<Key> reads;
+    std::set<TransactionId> g_in;
+    std::set<TransactionId> g_out;
   };
+
+  std::map<Key, std::vector<Version>> versions_;
+  std::map<TransactionId, Transaction> transactions_;
+  Timestamp clock_ = 0;
+  TransactionId next_id_ = 1;
+
+  bool AddEdge(Transaction&, Transaction&);
 };
 
 }  // namespace db::concurrency

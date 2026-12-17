@@ -52,6 +52,11 @@ class TransactionalStore {
     TransactionId tx_id;
     std::map<Key, std::optional<Value>> writes;
   };
+
+  std::map<Key, std::vector<Version>> versions_;
+  std::map<TransactionId, Transaction> active_;
+  Timestamp clock_ = 0;
+  TransactionId next_id_ = 1;
 };
 
 }  // namespace db::concurrency
