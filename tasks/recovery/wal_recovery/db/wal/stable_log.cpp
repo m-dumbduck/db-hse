@@ -18,7 +18,9 @@ std::string Errno() { return std::strerror(errno); }
 
 }  // namespace
 
-StableLog::StableLog(const std::string& wal_file) : wal_file_(wal_file) { THROW_NOT_IMPLEMENTED; }
+StableLog::StableLog(const std::string& wal_file) : wal_file_(wal_file) {
+  fd_ = ::open(wal_file_.c_str(), O_RDWR | O_CREAT | O_APPEND, 0644);
+}
 
 StableLog::~StableLog() {
   if (fd_ >= 0) {
@@ -26,10 +28,22 @@ StableLog::~StableLog() {
   }
 }
 
-void StableLog::Append(const std::vector<uint8_t>& data) { THROW_NOT_IMPLEMENTED; }
+void StableLog::Append(const std::vector<uint8_t>& data) {
+  ::write(fd_, data.data(), data.size());
+  ::fsync(fd_);
+}
 
-void StableLog::Truncate() { THROW_NOT_IMPLEMENTED; }
+void StableLog::Truncate() {
+  ::ftruncate(fd_, 0);
+  ::fsync(fd_);
+}
 
-std::vector<uint8_t> StableLog::ReadAll() const { THROW_NOT_IMPLEMENTED; }
+std::vector<uint8_t> StableLog::ReadAll() const {
+  struct stat info;
+  ::fstat(fd_, &info);
+  std::vector<uint8_t> data(info.st_size);
+  ::pread(fd_, data.data(), data.size(), 0);
+  return data;
+}
 
 }  // namespace db

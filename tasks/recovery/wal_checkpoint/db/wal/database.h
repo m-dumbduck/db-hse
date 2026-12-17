@@ -35,10 +35,12 @@ class Database {
   };
 
   void Recover();
+  void BasicRecover(const std::vector<LogRecord>& records);
+  void RecoverFromCheckpoint(const std::vector<LogRecord>& records, uint64_t checkpoint_index);
   Transaction& Active(const TransactionId& tx_id);
   std::optional<Value> ReadValue(const Key& key) const;
   void Write(const TransactionId& tx_id, const Key& key, const std::optional<Value>& value);
-  void WriteToCache(const Key& key, const std::optional<Value>& value);
+  void WriteToCache(const Key& key, const std::optional<Value>& value, Lsn lsn);
   void FlushCache();
 
   std::shared_ptr<IDatabaseCache> cache_;
@@ -48,6 +50,7 @@ class Database {
   LogBuffer log_buffer_;
   std::map<TransactionId, Transaction> transactions_;
   Lsn next_lsn_ = 0;
+  std::map<Key, Lsn> dirty_keys_;
 };
 
 }  // namespace db
