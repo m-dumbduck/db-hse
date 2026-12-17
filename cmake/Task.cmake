@@ -20,7 +20,7 @@ function(declare_task)
     endif()
 
     file(GLOB_RECURSE TEST_SOURCES ${HW_DIR}/tests/*.cpp)
-    
+
     add_executable(${HW_TESTS} ${TEST_SOURCES} ${CMAKE_SOURCE_DIR}/contrib/gmock_main.cc)
     target_link_libraries(${HW_TESTS} gmock ${HW_DB})
     target_include_directories(${HW_TESTS} PUBLIC ${HW_DIR})
