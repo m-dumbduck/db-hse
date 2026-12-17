@@ -52,15 +52,44 @@ template <typename T, typename Compare>
 class KWayMerger final : public IMerger<T, Compare> {
  public:
   explicit KWayMerger(std::vector<std::shared_ptr<IStream<T>>> sources, Compare comp)
-      : sources_(std::move(sources)), comp_(comp) {
-    THROW_NOT_IMPLEMENTED;
+      : sources_(std::move(sources)), comp_(comp), heap_(ItemCompare(comp_)) {
+    for (uint64_t i = 0; i < sources_.size(); i++) {
+      std::optional<T> elem = sources_[i]->Next();
+      if (elem) {
+        heap_.push({std::move(elem.value()), i});
+      }
+    }
   }
 
-  std::optional<T> Next() override { THROW_NOT_IMPLEMENTED; }
+  std::optional<T> Next() override {
+    if (heap_.empty()) {
+      return std::nullopt;
+    }
+    Item item = std::move(heap_.top());
+    heap_.pop();
+    std::optional<T> new_elem = sources_[item.source]->Next();
+    if (new_elem) {
+      heap_.push({std::move(new_elem.value()), item.source});
+    }
+    return std::move(item.value);
+  }
 
  private:
+  struct Item {
+    T value;
+    uint64_t source;
+  };
+
+  struct ItemCompare {
+    Compare comp;
+    bool operator()(const Item& a, const Item& b) const {
+      return comp(b.value, a.value);
+    }
+  };
+
   std::vector<std::shared_ptr<IStream<T>>> sources_;
   Compare comp_;
+  std::priority_queue<Item, std::vector<Item>, ItemCompare> heap_;
 };
 
 }  // namespace internal
