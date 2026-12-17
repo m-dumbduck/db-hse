@@ -64,6 +64,8 @@ class IBTree {
   // If first_tuple is std::nullopt, starts from the maximum tuple.
   virtual std::shared_ptr<IStream<Tuple>> MakeBackwardScan(std::optional<Tuple> first_tuple) = 0;
 
+  virtual void Clear() = 0;
+
   virtual ~IBTree() = default;
 };
 

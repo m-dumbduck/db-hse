@@ -17,6 +17,7 @@ class ITablePage {
   virtual TupleLocalId AppendTuple(const Tuple&) = 0;
   virtual void DeleteTuple(TupleLocalId) = 0;
   virtual std::optional<Tuple> LoadTuple(TupleLocalId) = 0;
+  virtual void ReplaceTuple(TupleLocalId, const Tuple&) = 0;
   virtual TupleLocalId TupleCount() = 0;
   virtual uint16_t FreeSpace() = 0;
   virtual void Vacuum() = 0;

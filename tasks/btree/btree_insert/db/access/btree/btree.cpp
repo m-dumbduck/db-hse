@@ -172,7 +172,41 @@ class BTreeImpl : public IBTree {
     }
   }
 
-  void Insert(Tuple tuple) override { THROW_NOT_IMPLEMENTED; }
+  void Insert(Tuple tuple) override {
+    std::vector<PathEntry> path = GetPath(tuple);
+    auto leaf_frame = std::make_shared<BTreeLeafFrame>(path.back().frame);
+    auto leaf_page = MakeSortedPage(leaf_frame, schema_, comparator_);
+    if (leaf_page->FreeSpace() >= RequiredSpaceForTuple(tuple, true)) {
+      leaf_page->AppendTuple(tuple);
+      return;
+    }
+    auto [new_leaf_page_id, new_leaf_page] = SplitPage(leaf_page, PageType::kLeaf);
+    AppendToCorrectPage(leaf_page, new_leaf_page, tuple);
+    auto leaf_split_tuple = new_leaf_page->LoadTuple(0);
+    Tuple internal_tuple = AppendToTuple(leaf_split_tuple, new_leaf_page_id, schema_->Size());
+    uint64_t space_for_internal_tuple = RequiredSpaceForTuple(internal_tuple, false);
+    for (int32_t path_id = path.size() - 2; path_id >= 0; path_id--) {
+      auto frame = std::make_shared<BTreeInternalFrame>(path[path_id].frame);
+      auto page = MakeSortedPage(frame, internal_schema_, comparator_);
+      if (page->FreeSpace() >= space_for_internal_tuple) {
+        page->AppendTuple(internal_tuple);
+        return;
+      }
+      auto [new_page_id, new_page] = SplitPage(page, PageType::kInternal);
+      AppendToCorrectPage(page, new_page, internal_tuple);
+      internal_tuple = new_page->LoadTuple(0);
+      internal_tuple.values.back() = DatumStoreInt64(new_page_id);
+    }
+    uint64_t frame_id = frame_provider_->CreateFrame();
+    auto frame = frame_provider_->GetFrame(frame_id);
+    auto typed_frame = std::make_shared<BTreeTypedFrame>(frame);
+    typed_frame->SetPageType(PageType::kInternal);
+    auto new_root_frame = std::make_shared<BTreeInternalFrame>(typed_frame);
+    auto page = MakeSortedPage(new_root_frame, internal_schema_, comparator_);
+    page->AppendTuple(internal_tuple);
+    metadata_page_->SetRootPageId(frame_id);
+    new_root_frame->SetFirstPage(path[0].frame_id);
+  }
 
   std::pair<uint32_t, std::shared_ptr<BTreeInternalFrame>> MakeNewInternalPage() {
     uint32_t id = frame_provider_->CreateFrame();
@@ -199,7 +233,20 @@ class BTreeImpl : public IBTree {
 
   std::optional<Tuple> FindGreater(Tuple tuple) override { THROW_NOT_IMPLEMENTED; }
 
-  std::optional<Tuple> FindEqual(Tuple tuple) override { THROW_NOT_IMPLEMENTED; }
+  std::optional<Tuple> FindEqual(Tuple tuple) override {
+    std::vector<PathEntry> path = GetPath(tuple);
+    auto leaf_frame = std::make_shared<BTreeLeafFrame>(path.back().frame);
+    auto leaf_page = MakeSortedPage(leaf_frame, schema_, comparator_);
+    uint16_t pos = leaf_page->LowerBound(tuple);
+    if (pos >= leaf_page->TupleCount()) {
+      return std::nullopt;
+    }
+    Tuple leaf_tuple = leaf_page->LoadTuple(pos);
+    if (comparator_->Compare(leaf_tuple, tuple) != std::strong_ordering::equal) {
+      return std::nullopt;
+    }
+    return leaf_tuple; 
+  }
 
   std::optional<Tuple> FindLess(Tuple tuple) override { THROW_NOT_IMPLEMENTED; }
 
@@ -216,6 +263,28 @@ class BTreeImpl : public IBTree {
     uint32_t frame_id;
     std::shared_ptr<IFrame> frame;
   };
+
+  std::pair<uint64_t, std::shared_ptr<ISortedPage>> SplitPage(std::shared_ptr<ISortedPage> page, PageType page_type) {
+    uint64_t new_frame_id = frame_provider_->CreateFrame();
+    auto new_frame = frame_provider_->GetFrame(new_frame_id);
+    auto new_typed_frame = std::make_shared<BTreeTypedFrame>(new_frame);
+    new_typed_frame->SetPageType(page_type);
+    std::shared_ptr<IFrame> new_specified_frame;
+    if (page_type == PageType::kLeaf) {
+      new_specified_frame = std::make_shared<BTreeLeafFrame>(new_typed_frame);
+    } else {
+      new_specified_frame = std::make_shared<BTreeInternalFrame>(new_typed_frame);
+    }
+    return {new_frame_id, page->Split(new_specified_frame)};
+  }
+
+  void AppendToCorrectPage(std::shared_ptr<ISortedPage> left, std::shared_ptr<ISortedPage> right, Tuple tuple) {
+    if (comparator_->Compare(tuple, right->LoadTuple(0)) == std::strong_ordering::less) {
+      left->AppendTuple(tuple);
+    } else {
+      right->AppendTuple(tuple);
+    }
+  }
 
   std::vector<PathEntry> GetPath(Tuple tuple) {
     uint32_t current_frame_id = metadata_page_->GetRootPageId();

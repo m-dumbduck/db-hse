@@ -20,6 +20,10 @@ namespace db {
 // - Do NOT cache tuple IDs across operations - they may become invalid or point to different tuples.
 class ISortedPage {
  public:
+  virtual uint16_t LowerBound(const Tuple& tuple) = 0;
+
+  virtual uint16_t UpperBound(const Tuple& tuple) = 0;
+
   // Inserts a tuple and returns its ID. Precondition: enough free space.
   virtual uint16_t AppendTuple(const Tuple& tuple) = 0;
 
