@@ -1,0 +1,9 @@
+{
+    "allow_change": [
+        "db/**/*.h",
+        "db/**/*.cpp"
+    ],
+    "tests": "test_wal_write",
+    "solutions": "private",
+    "disable_tsan": true
+}

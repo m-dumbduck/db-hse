@@ -1,0 +1,5 @@
+add_subdirectory(marshalling)
+add_subdirectory(page)
+add_subdirectory(heap_table)
+add_subdirectory(buffer_pool)
+add_subdirectory(free_space_map)

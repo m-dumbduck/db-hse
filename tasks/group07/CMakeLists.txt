@@ -1,0 +1,5 @@
+add_subdirectory(execution_expression)
+add_subdirectory(execution_filter)
+add_subdirectory(execution_aggregation)
+add_subdirectory(execution_sort)
+add_subdirectory(execution_join)

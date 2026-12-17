@@ -1,0 +1,17 @@
+{
+    "allow_change": [
+        "db/**/*.h",
+        "db/**/*.cpp"
+    ],
+    "tests": "test_range_protection",
+    "solutions": "private",
+    "disable_tsan": true,
+    "benchmark": {
+        "target": "range_protection_benchmark",
+        "args": [
+            "--benchmark_repetitions=3",
+            "--benchmark_report_aggregates_only=true"
+        ],
+        "timeout": 180
+    }
+}

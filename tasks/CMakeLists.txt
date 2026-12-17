@@ -1,0 +1,7 @@
+add_subdirectory(group01)
+add_subdirectory(group02)
+add_subdirectory(group03)
+add_subdirectory(group04)
+add_subdirectory(group05)
+add_subdirectory(group06)
+add_subdirectory(group07)

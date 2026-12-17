@@ -1,0 +1,6 @@
+add_subdirectory(btree_page)
+add_subdirectory(btree_insert)
+add_subdirectory(btree_scan)
+add_subdirectory(btree_erase)
+add_subdirectory(indexed_table)
+add_subdirectory(btree_bench)

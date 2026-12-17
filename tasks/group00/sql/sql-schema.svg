@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 50 1200 640" role="img"
+     aria-labelledby="title description">
+  <title id="title">Схема музыкального каталога</title>
+  <desc id="description">
+    Таблица track связана с релизами, артистами, прослушиваниями и плейлистами. Связи многие-ко-многим между
+    треками и артистами и между треками и плейлистами представлены таблицами track_artist и playlist_track.
+  </desc>
+
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5.5" refY="3" orient="auto">
+      <path d="M0,0 L6,3 L0,6 Z" fill="#000000"/>
+    </marker>
+    <style>
+      .card-title { font: 700 18px Arial, sans-serif; fill: #000000; }
+      .field { font: 15px 'Courier New', monospace; fill: #000000; }
+      .relation { fill: none; stroke: #000000; stroke-width: 1.25; marker-end: url(#arrow); }
+      .card { fill: #E6E6E6; stroke: #000000; stroke-width: 2; }
+      .divider { stroke: #000000; stroke-width: 1; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="720" fill="#FFFFFF"/>
+
+  <!-- Relations are drawn first so that cards remain visually prominent. -->
+  <g class="relation">
+    <path d="M170 314 V226"/>
+    <path d="M348 389 H430"/>
+    <path d="M600 290 V216"/>
+    <path d="M850 162 H830 Q830 162 830 174 V316 Q830 338 808 338 H770"/>
+    <path d="M850 407 H770"/>
+    <path d="M1020 474 V496 Q1020 496 1005 496 H624 Q600 496 600 520 V554"/>
+  </g>
+
+  <!-- artist -->
+  <g>
+    <rect class="card" x="40" y="108" width="260" height="118" rx="4"/>
+    <text x="62" y="139" class="card-title">artist</text>
+    <line x1="40" y1="151" x2="300" y2="151" class="divider"/>
+    <text x="62" y="178" class="field">id</text>
+    <text x="62" y="205" class="field">name  · UNIQUE</text>
+  </g>
+
+  <!-- track_artist -->
+  <g>
+    <rect class="card" x="40" y="314" width="308" height="150" rx="4"/>
+    <text x="62" y="345" class="card-title">track_artist</text>
+    <line x1="40" y1="357" x2="348" y2="357" class="divider"/>
+    <text x="62" y="384" class="field">track_id</text>
+    <text x="62" y="411" class="field">artist_id</text>
+    <text x="62" y="438" class="field">role</text>
+  </g>
+
+  <!-- music_release -->
+  <g>
+    <rect class="card" x="450" y="82" width="300" height="134" rx="4"/>
+    <text x="472" y="113" class="card-title">music_release</text>
+    <line x1="450" y1="125" x2="750" y2="125" class="divider"/>
+    <text x="472" y="152" class="field">id</text>
+    <text x="472" y="179" class="field">title</text>
+    <text x="472" y="206" class="field">released_at</text>
+  </g>
+
+  <!-- track -->
+  <g>
+    <rect class="card" x="430" y="290" width="340" height="164" rx="4"/>
+    <text x="452" y="321" class="card-title">track</text>
+    <line x1="430" y1="333" x2="770" y2="333" class="divider"/>
+    <text x="452" y="360" class="field">id</text>
+    <text x="452" y="387" class="field">release_id</text>
+    <text x="452" y="414" class="field">title</text>
+    <text x="452" y="441" class="field">duration_ms</text>
+  </g>
+
+  <!-- daily_stream -->
+  <g>
+    <rect class="card" x="850" y="82" width="310" height="164" rx="4"/>
+    <text x="872" y="113" class="card-title">daily_stream</text>
+    <line x1="850" y1="125" x2="1160" y2="125" class="divider"/>
+    <text x="872" y="152" class="field">track_id</text>
+    <text x="872" y="179" class="field">day</text>
+    <text x="872" y="206" class="field">country_code</text>
+    <text x="872" y="233" class="field">streams</text>
+  </g>
+
+  <!-- playlist_track -->
+  <g>
+    <rect class="card" x="850" y="324" width="310" height="150" rx="4"/>
+    <text x="872" y="355" class="card-title">playlist_track</text>
+    <line x1="850" y1="367" x2="1160" y2="367" class="divider"/>
+    <text x="872" y="394" class="field">playlist_id</text>
+    <text x="872" y="421" class="field">position</text>
+    <text x="872" y="448" class="field">track_id</text>
+  </g>
+
+  <!-- playlist -->
+  <g>
+    <rect class="card" x="470" y="554" width="260" height="118" rx="4"/>
+    <text x="492" y="585" class="card-title">playlist</text>
+    <line x1="470" y1="597" x2="730" y2="597" class="divider"/>
+    <text x="492" y="624" class="field">id</text>
+    <text x="492" y="651" class="field">title</text>
+  </g>
+
+</svg>

@@ -1,0 +1,4 @@
+add_subdirectory(shadow_paging)
+add_subdirectory(wal_write)
+add_subdirectory(wal_recovery)
+add_subdirectory(wal_checkpoint)

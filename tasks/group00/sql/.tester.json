@@ -1,0 +1,6 @@
+{
+  "allow_change": [
+    "queries.sql"
+  ],
+  "type": "sql"
+}

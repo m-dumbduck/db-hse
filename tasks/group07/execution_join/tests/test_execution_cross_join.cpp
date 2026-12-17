@@ -1,0 +1,223 @@
+#include <algorithm>
+
+#include "db/common/stream.h"
+#include "db/execution/node.h"
+#include "db/plan/expression.h"
+#include "db/plan/node.h"
+#include "db/types/bitmask.h"
+#include "db/types/datum.h"
+#include "db/types/tuple.h"
+#include "db/types/types.h"
+#include "gtest/gtest.h"
+#include "tests/utils/execution.h"
+
+namespace db {
+
+TEST(ExecutionCrossJoin, Simple) {
+  auto schema_lhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "b", .type = type_id::kInt64}});
+
+  // SELECT * FROM lhs CROSS JOIN rhs
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  std::vector<Tuple> lhs_tuples{
+      Tuple{.values = {DatumStoreInt64(1)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(2)}, .is_null = Bitmask(1)},
+  };
+
+  std::vector<Tuple> rhs_tuples{
+      Tuple{.values = {DatumStoreInt64(10)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(20)}, .is_null = Bitmask(1)},
+  };
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(cross_join, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(10)}, .is_null = Bitmask(2)},
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(20)}, .is_null = Bitmask(2)},
+      Tuple{.values = {DatumStoreInt64(2), DatumStoreInt64(10)}, .is_null = Bitmask(2)},
+      Tuple{.values = {DatumStoreInt64(2), DatumStoreInt64(20)}, .is_null = Bitmask(2)},
+  };
+
+  std::sort(all_values.begin(), all_values.end(), NaiveTupleComparator{});
+  std::sort(expected.begin(), expected.end(), NaiveTupleComparator{});
+
+  ASSERT_EQ(all_values, expected);
+}
+
+TEST(ExecutionCrossJoin, LeftEmpty) {
+  auto schema_lhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "b", .type = type_id::kInt64}});
+
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  std::vector<Tuple> lhs_tuples{};
+
+  std::vector<Tuple> rhs_tuples{
+      Tuple{.values = {DatumStoreInt64(10)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(20)}, .is_null = Bitmask(1)},
+  };
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(cross_join, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{};
+
+  ASSERT_EQ(all_values, expected);
+}
+
+TEST(ExecutionCrossJoin, RightEmpty) {
+  auto schema_lhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "b", .type = type_id::kInt64}});
+
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  std::vector<Tuple> lhs_tuples{
+      Tuple{.values = {DatumStoreInt64(1)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(2)}, .is_null = Bitmask(1)},
+  };
+
+  std::vector<Tuple> rhs_tuples{};
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(cross_join, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{};
+
+  ASSERT_EQ(all_values, expected);
+}
+
+TEST(ExecutionCrossJoin, MultipleColumns) {
+  auto schema_lhs = std::make_shared<NamedSchema>(
+      std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}, Field{.name = "b", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(
+      std::vector<Field>{Field{.name = "c", .type = type_id::kInt64}, Field{.name = "d", .type = type_id::kInt64}});
+
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  std::vector<Tuple> lhs_tuples{
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(2)}, .is_null = Bitmask(2)},
+      Tuple{.values = {DatumStoreInt64(3), DatumStoreInt64(4)}, .is_null = Bitmask(2)},
+  };
+
+  std::vector<Tuple> rhs_tuples{
+      Tuple{.values = {DatumStoreInt64(10), DatumStoreInt64(20)}, .is_null = Bitmask(2)},
+      Tuple{.values = {DatumStoreInt64(30), DatumStoreInt64(40)}, .is_null = Bitmask(2)},
+  };
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(cross_join, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(2), DatumStoreInt64(10), DatumStoreInt64(20)},
+            .is_null = Bitmask(4)},
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(2), DatumStoreInt64(30), DatumStoreInt64(40)},
+            .is_null = Bitmask(4)},
+      Tuple{.values = {DatumStoreInt64(3), DatumStoreInt64(4), DatumStoreInt64(10), DatumStoreInt64(20)},
+            .is_null = Bitmask(4)},
+      Tuple{.values = {DatumStoreInt64(3), DatumStoreInt64(4), DatumStoreInt64(30), DatumStoreInt64(40)},
+            .is_null = Bitmask(4)},
+  };
+
+  std::sort(all_values.begin(), all_values.end(), NaiveTupleComparator{});
+  std::sort(expected.begin(), expected.end(), NaiveTupleComparator{});
+
+  ASSERT_EQ(all_values, expected);
+}
+
+TEST(ExecutionCrossJoin, SingleRow) {
+  auto schema_lhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "b", .type = type_id::kInt64}});
+
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  std::vector<Tuple> lhs_tuples{
+      Tuple{.values = {DatumStoreInt64(1)}, .is_null = Bitmask(1)},
+  };
+
+  std::vector<Tuple> rhs_tuples{
+      Tuple{.values = {DatumStoreInt64(10)}, .is_null = Bitmask(1)},
+  };
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(cross_join, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{
+      Tuple{.values = {DatumStoreInt64(1), DatumStoreInt64(10)}, .is_null = Bitmask(2)},
+  };
+
+  ASSERT_EQ(all_values, expected);
+}
+
+TEST(ExecutionCrossJoin, WithFilter) {
+  auto schema_lhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "a", .type = type_id::kInt64}});
+  auto schema_rhs = std::make_shared<NamedSchema>(std::vector<Field>{Field{.name = "b", .type = type_id::kInt64}});
+
+  // SELECT * FROM lhs CROSS JOIN rhs WHERE a + b > 15
+  auto scan_lhs = std::make_shared<plan::Scan>(plan::TableId{0}, schema_lhs);
+  auto scan_rhs = std::make_shared<plan::Scan>(plan::TableId{1}, schema_rhs);
+  auto cross_join = std::make_shared<plan::CrossJoin>(scan_lhs, scan_rhs);
+
+  auto var_a = std::make_shared<expr::Variable>(0, type_id::kInt64);
+  auto var_b = std::make_shared<expr::Variable>(1, type_id::kInt64);
+  auto add_expr = std::make_shared<expr::Binary>(expr::BinaryFunction::kAdd, var_a, var_b);
+  auto const_15 = std::make_shared<expr::Const>(DatumStoreInt64(15));
+  auto filter_expr = std::make_shared<expr::Binary>(expr::BinaryFunction::kGreater, add_expr, const_15);
+
+  auto filter = std::make_shared<plan::Filter>(cross_join, filter_expr);
+
+  std::vector<Tuple> lhs_tuples{
+      Tuple{.values = {DatumStoreInt64(5)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(10)}, .is_null = Bitmask(1)},
+  };
+
+  std::vector<Tuple> rhs_tuples{
+      Tuple{.values = {DatumStoreInt64(8)}, .is_null = Bitmask(1)},
+      Tuple{.values = {DatumStoreInt64(12)}, .is_null = Bitmask(1)},
+  };
+
+  exec::IdToTable tables{{plan::TableId{0}, MakeTableSource(schema_lhs, lhs_tuples)},
+                         {plan::TableId{1}, MakeTableSource(schema_rhs, rhs_tuples)}};
+
+  std::shared_ptr<IStream<Tuple>> stream = exec::CreateStream(filter, tables);
+
+  std::vector<Tuple> all_values = Drain(stream);
+  std::vector<Tuple> expected{
+      Tuple{.values = {DatumStoreInt64(5), DatumStoreInt64(12)}, .is_null = Bitmask(2)},   // 5 + 12 = 17 > 15
+      Tuple{.values = {DatumStoreInt64(10), DatumStoreInt64(8)}, .is_null = Bitmask(2)},   // 10 + 8 = 18 > 15
+      Tuple{.values = {DatumStoreInt64(10), DatumStoreInt64(12)}, .is_null = Bitmask(2)},  // 10 + 12 = 22 > 15
+  };
+
+  std::sort(all_values.begin(), all_values.end(), NaiveTupleComparator{});
+  std::sort(expected.begin(), expected.end(), NaiveTupleComparator{});
+
+  ASSERT_EQ(all_values, expected);
+}
+
+}  // namespace db

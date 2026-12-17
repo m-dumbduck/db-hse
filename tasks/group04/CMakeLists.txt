@@ -1,0 +1,6 @@
+add_subdirectory(encoding)
+add_subdirectory(adaptive_encoding)
+add_subdirectory(pax_simple)
+add_subdirectory(pax_compressed)
+add_subdirectory(recursive_encoding)
+add_subdirectory(stats_filter)

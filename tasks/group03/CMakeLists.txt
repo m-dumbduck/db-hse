@@ -1,0 +1,6 @@
+add_subdirectory(memtable)
+add_subdirectory(sstable)
+add_subdirectory(merge)
+add_subdirectory(lsm_simple)
+add_subdirectory(lsm_granular)
+add_subdirectory(bloom_filter)

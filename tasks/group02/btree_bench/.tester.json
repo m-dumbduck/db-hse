@@ -1,0 +1,18 @@
+{
+    "allow_change": [
+        "db/**/*.h",
+        "db/**/*.cpp"
+    ],
+    "tests": "test_btree_bench",
+    "solutions": "private",
+    "disable_tsan": true,
+    "benchmark": {
+        "target": "btree_benchmark",
+        "args": [
+            "--entries=20000",
+            "--repetitions=1",
+            "--reference=benchmarks/reference.txt"
+        ],
+        "timeout": 600
+    }
+}
